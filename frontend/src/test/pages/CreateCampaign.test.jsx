@@ -103,4 +103,51 @@ describe('CreateCampaign page', () => {
       );
     });
   });
+
+  it('associates cover image validation and clears it after a valid selection', async () => {
+    renderWithProviders(<CreateCampaign />);
+
+    fireEvent.change(await screen.findByLabelText(/Campaign title/i), {
+      target: { value: 'Cover campaign' },
+    });
+    fireEvent.change(screen.getByLabelText(/Fundraising goal/i), {
+      target: { value: '500' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Continue to details/i }));
+
+    const coverInput = await screen.findByLabelText(/Cover image/i);
+    expect(screen.getByText(/JPEG, PNG, or WEBP image \(max 5MB\)/i)).toBeInTheDocument();
+
+    fireEvent.change(coverInput, {
+      target: { files: [new window.File(['notes'], 'notes.txt', { type: 'text/plain' })] },
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cover image must be JPG, PNG, or WEBP.');
+    expect(coverInput).toHaveAttribute('aria-describedby', expect.stringContaining('cc-cover-error'));
+
+    fireEvent.change(coverInput, {
+      target: { files: [new window.File(['image'], 'cover.png', { type: 'image/png' })] },
+    });
+    expect(screen.queryByText('Cover image must be JPG, PNG, or WEBP.')).not.toBeInTheDocument();
+  });
+
+  it('shows validation for an oversized cover image', async () => {
+    renderWithProviders(<CreateCampaign />);
+
+    fireEvent.change(await screen.findByLabelText(/Campaign title/i), {
+      target: { value: 'Large cover campaign' },
+    });
+    fireEvent.change(screen.getByLabelText(/Fundraising goal/i), {
+      target: { value: '500' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Continue to details/i }));
+
+    const coverInput = await screen.findByLabelText(/Cover image/i);
+    const oversizedImage = new window.File(['image'], 'large.png', { type: 'image/png' });
+    Object.defineProperty(oversizedImage, 'size', { value: 5 * 1024 * 1024 + 1 });
+
+    fireEvent.change(coverInput, { target: { files: [oversizedImage] } });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cover image must be smaller than 5MB.');
+    expect(coverInput).toHaveAttribute('aria-describedby', expect.stringContaining('cc-cover-error'));
+  });
 });
