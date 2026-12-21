@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
@@ -14,6 +14,13 @@ export default function ResetPassword() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    if (!success) return;
+
+    const redirectTimer = setTimeout(() => navigate('/login'), 3000);
+    return () => clearTimeout(redirectTimer);
+  }, [navigate, success]);
 
   function validatePassword(value) {
     if (value.length < 8) return 'Password must be at least 8 characters long';
@@ -38,7 +45,6 @@ export default function ResetPassword() {
     try {
       await api.resetPassword({ token, password });
       setSuccess(true);
-      setTimeout(() => navigate('/login'), 3000);
     } catch (err) {
       setError(err.message);
     } finally {
