@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { api } from '../services/api';
 
 export default function ApiKeysPanel() {
+  const { t } = useTranslation();
   const [keys, setKeys] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -19,7 +21,7 @@ export default function ApiKeysPanel() {
       const rows = await api.listApiKeys();
       setKeys(rows);
     } catch (err) {
-      setError(err.message || 'Could not load API keys');
+      setError(err.message || t('apiKeys.errors.load', 'Could not load API keys'));
     } finally {
       setLoading(false);
     }
@@ -41,20 +43,23 @@ export default function ApiKeysPanel() {
       setName('');
       await loadKeys();
     } catch (err) {
-      setError(err.message || 'Could not create API key');
+      setError(err.message || t('apiKeys.errors.create', 'Could not create API key'));
     } finally {
       setCreating(false);
     }
   }
 
   async function revokeKey(id) {
-    if (!window.confirm('Revoke this API key? Integrations using it will stop working immediately.')) return;
+    if (
+      !window.confirm('Revoke this API key? Integrations using it will stop working immediately.')
+    )
+      return;
     setError('');
     try {
       await api.deleteApiKey(id);
       await loadKeys();
     } catch (err) {
-      setError(err.message || 'Could not revoke API key');
+      setError(err.message || t('apiKeys.errors.revoke', 'Could not revoke API key'));
     }
   }
 
@@ -67,7 +72,7 @@ export default function ApiKeysPanel() {
       setRotationKey(res.api_key);
       await loadKeys();
     } catch (err) {
-      setRotationError(err.message || 'Could not rotate key');
+      setRotationError(err.message || t('apiKeys.errors.rotate', 'Could not rotate key'));
     } finally {
       setRotatingId(null);
     }
@@ -116,73 +121,90 @@ export default function ApiKeysPanel() {
           setName('');
         }}
       >
-        Create key
+        {t('apiKeys.createKey', 'Create key')}
       </button>
 
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
           <thead>
             <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--color-border-light)' }}>
-              <th style={{ padding: '0.4rem' }}>Name</th>
-              <th>Prefix</th>
-              <th>Expires</th>
-              <th>Status</th>
-              <th>Created</th>
-              <th>Last used</th>
+              <th style={{ padding: '0.4rem' }}>{t('apiKeys.table.name', 'Name')}</th>
+              <th>{t('apiKeys.table.prefix', 'Prefix')}</th>
+              <th>{t('apiKeys.table.expires', 'Expires')}</th>
+              <th>{t('apiKeys.table.status', 'Status')}</th>
+              <th>{t('apiKeys.table.created', 'Created')}</th>
+              <th>{t('apiKeys.table.lastUsed', 'Last used')}</th>
               <th />
             </tr>
           </thead>
           <tbody>
-            {keys.filter((k) => !k.revoked_at).map((k) => {
-              const status = getStatusLabel(k);
-              return (
-                <tr key={k.id} style={{ borderBottom: '1px solid var(--color-border-lighter)' }}>
-                  <td style={{ padding: '0.45rem' }}>{k.name || k.label}</td>
-                  <td><code>{k.key_prefix}</code></td>
-                  <td style={{ color: 'var(--color-text-hint)' }}>{formatExpiry(k.expires_at)}</td>
-                  <td>
-                    <span style={{
-                      color: status === 'active' ? 'var(--color-success-text)' : 'var(--color-status-error)',
-                      fontWeight: 600,
-                    }}>
-                      {status}
-                    </span>
-                  </td>
-                  <td style={{ color: 'var(--color-text-hint)' }}>
-                    {k.created_at ? new Date(k.created_at).toLocaleDateString() : '—'}
-                  </td>
-                  <td style={{ color: 'var(--color-text-hint)' }}>
-                    {k.last_used_at ? new Date(k.last_used_at).toLocaleString() : '—'}
-                  </td>
-                  <td>
-                    {status === 'active' ? (
+            {keys
+              .filter((k) => !k.revoked_at)
+              .map((k) => {
+                const status = getStatusLabel(k);
+                return (
+                  <tr key={k.id} style={{ borderBottom: '1px solid var(--color-border-lighter)' }}>
+                    <td style={{ padding: '0.45rem' }}>{k.name || k.label}</td>
+                    <td>
+                      <code>{k.key_prefix}</code>
+                    </td>
+                    <td style={{ color: 'var(--color-text-hint)' }}>
+                      {formatExpiry(k.expires_at)}
+                    </td>
+                    <td>
+                      <span
+                        style={{
+                          color:
+                            status === 'active'
+                              ? 'var(--color-success-text)'
+                              : 'var(--color-status-error)',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {status}
+                      </span>
+                    </td>
+                    <td style={{ color: 'var(--color-text-hint)' }}>
+                      {k.created_at ? new Date(k.created_at).toLocaleDateString() : '—'}
+                    </td>
+                    <td style={{ color: 'var(--color-text-hint)' }}>
+                      {k.last_used_at ? new Date(k.last_used_at).toLocaleString() : '—'}
+                    </td>
+                    <td>
+                      {status === 'active' ? (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{
+                            padding: '0.25rem 0.5rem',
+                            fontSize: '0.8rem',
+                            marginRight: '0.25rem',
+                          }}
+                          onClick={() => handleRotate(k.id)}
+                          disabled={rotatingId === k.id}
+                        >
+                          {rotatingId === k.id ? 'Rotating…' : 'Rotate'}
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className="btn-secondary"
-                        style={{ padding: '0.25rem 0.5rem', fontSize: '0.8rem', marginRight: '0.25rem' }}
-                        onClick={() => handleRotate(k.id)}
-                        disabled={rotatingId === k.id}
+                        style={{ padding: '0.25rem 0.5rem', fontSize: '0.8rem' }}
+                        onClick={() => revokeKey(k.id)}
                       >
-                        {rotatingId === k.id ? 'Rotating…' : 'Rotate'}
+                        Revoke
                       </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      style={{ padding: '0.25rem 0.5rem', fontSize: '0.8rem' }}
-                      onClick={() => revokeKey(k.id)}
-                    >
-                      Revoke
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
+                    </td>
+                  </tr>
+                );
+              })}
           </tbody>
         </table>
       </div>
 
-      {rotationError && <p style={{ color: 'var(--color-status-error)', marginBottom: '1rem' }}>{rotationError}</p>}
+      {rotationError && (
+        <p style={{ color: 'var(--color-status-error)', marginBottom: '1rem' }}>{rotationError}</p>
+      )}
 
       {showModal && (
         <div
@@ -221,8 +243,12 @@ export default function ApiKeysPanel() {
                   </pre>
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-                  <button type="button" className="btn-secondary" onClick={copyKey}>Copy key</button>
-                  <button type="button" className="btn-primary" onClick={() => setShowModal(false)}>Done</button>
+                  <button type="button" className="btn-secondary" onClick={copyKey}>
+                    Copy key
+                  </button>
+                  <button type="button" className="btn-primary" onClick={() => setShowModal(false)}>
+                    Done
+                  </button>
                 </div>
               </>
             ) : (
@@ -238,7 +264,11 @@ export default function ApiKeysPanel() {
                   style={{ width: '100%', marginBottom: '1rem' }}
                 />
                 <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-                  <button type="button" className="btn-secondary" onClick={() => setShowModal(false)}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setShowModal(false)}
+                  >
                     Cancel
                   </button>
                   <button type="submit" className="btn-primary" disabled={creating}>
@@ -288,8 +318,12 @@ export default function ApiKeysPanel() {
               </pre>
             </div>
             <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-              <button type="button" className="btn-secondary" onClick={copyRotationKey}>Copy key</button>
-              <button type="button" className="btn-primary" onClick={() => setRotationKey('')}>Done</button>
+              <button type="button" className="btn-secondary" onClick={copyRotationKey}>
+                Copy key
+              </button>
+              <button type="button" className="btn-primary" onClick={() => setRotationKey('')}>
+                Done
+              </button>
             </div>
           </div>
         </div>
