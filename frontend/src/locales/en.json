@@ -913,5 +913,9 @@
     "exportRateLimitGuidance": "Too many download requests were made recently. Wait a while before trying again—your analytics charts remain available.",
     "exportFailed": "Export failed. Please try again.",
     "reportDownloadFailed": "Report download failed. Please try again."
+  },
+  "impactReport": {
+    "publishedOn": "Published on {{date}}",
+    "achievedOn": "Achieved on {{date}}"
   }
 }
