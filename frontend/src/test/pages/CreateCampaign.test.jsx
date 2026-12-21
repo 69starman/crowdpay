@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import CreateCampaign from '../../pages/CreateCampaign';
 import { renderWithProviders } from '../renderWithProviders';
 
@@ -22,17 +22,59 @@ const apiMocks = vi.hoisted(() => ({
   checkDuplicateCampaign: vi.fn().mockResolvedValue({ isDuplicate: false }),
   createCampaign: vi.fn().mockResolvedValue({ id: 'new-campaign' }),
   uploadCampaignCoverImage: vi.fn().mockResolvedValue({}),
+  getCampaignTemplates: vi.fn().mockResolvedValue([]),
   getMyCampaignDraft: vi.fn().mockResolvedValue(null),
-  saveCampaignDraft: vi.fn().mockResolvedValue({ id: 'draft-1', saved_at: new Date().toISOString() }),
+  saveCampaignDraft: vi
+    .fn()
+    .mockResolvedValue({ id: 'draft-1', saved_at: new Date().toISOString() }),
   deleteCampaignDraft: vi.fn().mockResolvedValue({}),
   saveCampaignTranslation: vi.fn().mockResolvedValue({ id: 'trans-1' }),
 }));
 
 vi.mock('../../services/api', () => ({ api: apiMocks }));
 
+function deferredFileReaders() {
+  const pending = [];
+  class FakeFileReader {
+    constructor() {
+      this.result = '';
+      this.onload = null;
+    }
+
+    readAsDataURL(file) {
+      this.file = file;
+      pending.push(this);
+    }
+
+    complete(value) {
+      this.result = value;
+      this.onload?.();
+    }
+  }
+  vi.stubGlobal('FileReader', FakeFileReader);
+  return pending;
+}
+
+async function openCoverStep() {
+  renderWithProviders(<CreateCampaign />);
+  fireEvent.change(await screen.findByLabelText(/Campaign title/i), {
+    target: { value: 'Cover campaign' },
+  });
+  fireEvent.change(screen.getByLabelText(/Fundraising goal/i), {
+    target: { value: '100' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: /Continue to details/i }));
+  return screen.findByLabelText(/Cover image/i);
+}
+
 describe('CreateCampaign page', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   afterEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
     window.history.replaceState({}, '');
   });
 
@@ -76,7 +118,9 @@ describe('CreateCampaign page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Continue to details/i }));
 
-    const frBtn = await screen.findByRole('button', { name: /\+ Add Translation \(French \(Français\)\)/i });
+    const frBtn = await screen.findByRole('button', {
+      name: /\+ Add Translation \(French \(Français\)\)/i,
+    });
     fireEvent.click(frBtn);
 
     const translatedTitleInput = screen.getByPlaceholderText(/Title in French \(Français\)/i);
@@ -104,50 +148,87 @@ describe('CreateCampaign page', () => {
     });
   });
 
-  it('associates cover image validation and clears it after a valid selection', async () => {
-    renderWithProviders(<CreateCampaign />);
+  it('shows the latest cover preview when an earlier file read finishes last', async () => {
+    const pending = deferredFileReaders();
+    const input = await openCoverStep();
+    const first = new File(['one'], 'first.png', { type: 'image/png' });
+    const second = new File(['two'], 'second.png', { type: 'image/png' });
 
+    fireEvent.change(input, { target: { files: [first] } });
+    fireEvent.change(input, { target: { files: [second] } });
+    act(() => {
+      pending[1].complete('data:second');
+      pending[0].complete('data:first');
+    });
+
+    expect(screen.getByAltText('Cover preview')).toHaveAttribute('src', 'data:second');
+  });
+
+  it('drops the cover preview when the selection is cleared before a read finishes', async () => {
+    const pending = deferredFileReaders();
+    const input = await openCoverStep();
+    const file = new File(['one'], 'first.png', { type: 'image/png' });
+
+    fireEvent.change(input, { target: { files: [file] } });
+    fireEvent.change(input, { target: { files: [] } });
+    act(() => {
+      pending[0].complete('data:stale');
+    });
+
+    expect(screen.queryByAltText('Cover preview')).not.toBeInTheDocument();
+  });
+
+  it('ignores a cover read that finishes after the page unmounts', async () => {
+    const pending = deferredFileReaders();
+    const view = renderWithProviders(<CreateCampaign />);
     fireEvent.change(await screen.findByLabelText(/Campaign title/i), {
       target: { value: 'Cover campaign' },
     });
     fireEvent.change(screen.getByLabelText(/Fundraising goal/i), {
-      target: { value: '500' },
+      target: { value: '100' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Continue to details/i }));
-
-    const coverInput = await screen.findByLabelText(/Cover image/i);
-    expect(screen.getByText(/JPEG, PNG, or WEBP image \(max 5MB\)/i)).toBeInTheDocument();
-
-    fireEvent.change(coverInput, {
-      target: { files: [new window.File(['notes'], 'notes.txt', { type: 'text/plain' })] },
+    const input = await screen.findByLabelText(/Cover image/i);
+    fireEvent.change(input, {
+      target: { files: [new File(['one'], 'first.png', { type: 'image/png' })] },
     });
-    expect(await screen.findByRole('alert')).toHaveTextContent('Cover image must be JPG, PNG, or WEBP.');
-    expect(coverInput).toHaveAttribute('aria-describedby', expect.stringContaining('cc-cover-error'));
 
-    fireEvent.change(coverInput, {
-      target: { files: [new window.File(['image'], 'cover.png', { type: 'image/png' })] },
+    view.unmount();
+
+    expect(() => {
+      act(() => {
+        pending[0].complete('data:gone');
+      });
+    }).not.toThrow();
+  });
+
+  it('shows a cover validation error and ignores the superseded preview read', async () => {
+    const pending = deferredFileReaders();
+    const input = await openCoverStep();
+    expect(input).toHaveAttribute('aria-describedby', 'cc-cover-help');
+    fireEvent.change(input, {
+      target: { files: [new File(['first'], 'first.png', { type: 'image/png' })] },
+    });
+    fireEvent.change(input, {
+      target: { files: [new File(['notes'], 'notes.txt', { type: 'text/plain' })] },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Cover image must be JPG, PNG, or WEBP.');
+    expect(input).toHaveAttribute('aria-describedby', 'cc-cover-help cc-cover-error');
+    act(() => pending[0].complete('data:stale'));
+    expect(screen.queryByAltText('Cover preview')).not.toBeInTheDocument();
+
+    fireEvent.change(input, {
+      target: { files: [new File(['next'], 'next.png', { type: 'image/png' })] },
     });
     expect(screen.queryByText('Cover image must be JPG, PNG, or WEBP.')).not.toBeInTheDocument();
   });
 
-  it('shows validation for an oversized cover image', async () => {
-    renderWithProviders(<CreateCampaign />);
-
-    fireEvent.change(await screen.findByLabelText(/Campaign title/i), {
-      target: { value: 'Large cover campaign' },
-    });
-    fireEvent.change(screen.getByLabelText(/Fundraising goal/i), {
-      target: { value: '500' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Continue to details/i }));
-
-    const coverInput = await screen.findByLabelText(/Cover image/i);
-    const oversizedImage = new window.File(['image'], 'large.png', { type: 'image/png' });
-    Object.defineProperty(oversizedImage, 'size', { value: 5 * 1024 * 1024 + 1 });
-
-    fireEvent.change(coverInput, { target: { files: [oversizedImage] } });
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Cover image must be smaller than 5MB.');
-    expect(coverInput).toHaveAttribute('aria-describedby', expect.stringContaining('cc-cover-error'));
+  it('shows an inline error for an oversized cover image', async () => {
+    const input = await openCoverStep();
+    const image = new File(['image'], 'large.png', { type: 'image/png' });
+    Object.defineProperty(image, 'size', { value: 5 * 1024 * 1024 + 1 });
+    fireEvent.change(input, { target: { files: [image] } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Cover image must be smaller than 5MB.');
+    expect(input).toHaveAttribute('aria-describedby', 'cc-cover-help cc-cover-error');
   });
 });

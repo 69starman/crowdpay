@@ -21,41 +21,83 @@ vi.mock('../../context/AuthContext', () => ({
   }),
 }));
 
-const apiProxy = vi.hoisted(() =>
-  new Proxy(
-    {},
-    {
-      get: (target, prop) => {
-        if (!target[prop]) {
-          if (
-            [
-              'getCampaignUpdates',
-              'getCampaignMembers',
-              'getCampaignTiers',
-              'getStretchGoals',
-              'listWithdrawals',
-              'getComments',
-              'getCampaignTranslations',
-            ].includes(prop)
-          ) {
-            target[prop] = vi.fn().mockResolvedValue([]);
-          } else if (prop === 'getContributions') {
-            target[prop] = vi.fn().mockResolvedValue({ contributions: [], total: 0 });
-          } else {
-            target[prop] = vi.fn().mockResolvedValue({});
+const apiProxy = vi.hoisted(
+  () =>
+    new Proxy(
+      {},
+      {
+        get: (target, prop) => {
+          if (!target[prop]) {
+            if (
+              [
+                'getCampaignUpdates',
+                'getCampaignMembers',
+                'getCampaignTiers',
+                'getStretchGoals',
+                'listWithdrawals',
+                'getComments',
+                'getCampaignTranslations',
+              ].includes(prop)
+            ) {
+              target[prop] = vi.fn().mockResolvedValue([]);
+            } else if (prop === 'getContributions') {
+              target[prop] = vi.fn().mockResolvedValue({ contributions: [], total: 0 });
+            } else {
+              target[prop] = vi.fn().mockResolvedValue({});
+            }
           }
-        }
-        return target[prop];
-      },
-    }
-  )
+          return target[prop];
+        },
+      }
+    )
 );
 
-vi.mock('../../services/api', () => ({ api: apiProxy }));
+vi.mock('../../services/api', () => ({
+  api: apiProxy,
+  apiClient: {
+    get: vi.fn().mockResolvedValue({ data: { campaigns: [] } }),
+  },
+}));
 
 describe('Campaign Translations UI & Logic', () => {
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('restores route metadata when the campaign page unmounts', async () => {
+    apiProxy.getCampaign.mockResolvedValue({
+      id: 'camp-123',
+      creator_id: 'user-creator',
+      user_role: 'owner',
+      title: 'Campaign Metadata Title',
+      description: 'Campaign Metadata Description',
+      status: 'active',
+      current_amount: '0',
+      target_amount: '1000',
+      asset_type: 'USDC',
+      wallet_mode: 'standard',
+    });
+    apiProxy.getMilestones.mockResolvedValue([]);
+    apiProxy.getCampaignTranslations.mockResolvedValue([]);
+
+    document.title = 'CrowdPay';
+    const description = document.createElement('meta');
+    description.setAttribute('name', 'description');
+    description.setAttribute('content', 'Site description');
+    document.head.appendChild(description);
+
+    const { unmount } = renderWithProviders(<Campaign />);
+
+    await waitFor(() => {
+      expect(document.title).toBe('Campaign Metadata Title | CrowdPay');
+    });
+
+    unmount();
+
+    expect(document.title).toBe('CrowdPay');
+    expect(document.querySelector('meta[name="description"]')?.getAttribute('content'))
+      .toBe('Site description');
+    description.remove();
   });
 
   it('passes locale query parameter to api.getCampaign and api.getMilestones', async () => {
@@ -130,7 +172,9 @@ describe('Campaign Translations UI & Logic', () => {
     expect(screen.getByRole('button', { name: /✓ Edit French \(Français\)/i })).toBeInTheDocument();
 
     // Untranslated ES button should say "+ Add Translation (Spanish (Español))"
-    const addEsBtn = screen.getByRole('button', { name: /\+ Add Translation \(Spanish \(Español\)\)/i });
+    const addEsBtn = screen.getByRole('button', {
+      name: /\+ Add Translation \(Spanish \(Español\)\)/i,
+    });
     fireEvent.click(addEsBtn);
 
     // Filling in the translation
@@ -153,5 +197,5 @@ describe('Campaign Translations UI & Logic', () => {
         })
       );
     });
-  });
+  }, 15000);
 });

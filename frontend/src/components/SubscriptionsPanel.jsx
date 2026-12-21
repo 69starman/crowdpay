@@ -17,12 +17,14 @@ const CLOSURE_REASONS = {
 function ClosureNotice({ subscription }) {
   if (!subscription.periods_closed) return null;
   const reason = CLOSURE_REASONS[subscription.closure_reason] || CLOSURE_REASONS.campaign_closed;
-  const reclaimable = subscription.reclaimable_from && new Date(subscription.reclaimable_from) <= new Date();
+  const reclaimable =
+    subscription.reclaimable_from && new Date(subscription.reclaimable_from) <= new Date();
   return (
     <p className="alert alert--info" style={{ marginTop: '0.6rem', fontSize: '0.85rem' }}>
-      {subscription.periods_closed} remaining installment{subscription.periods_closed === 1 ? '' : 's'} (
-      {subscription.closed_amount} {subscription.asset}) will not be collected because {reason}. The funds
-      stay locked in their claimable balance{subscription.periods_closed === 1 ? '' : 's'} and{' '}
+      {subscription.periods_closed} remaining installment
+      {subscription.periods_closed === 1 ? '' : 's'} ({subscription.closed_amount}{' '}
+      {subscription.asset}) will not be collected because {reason}. The funds stay locked in their
+      claimable balance{subscription.periods_closed === 1 ? '' : 's'} and{' '}
       {reclaimable
         ? 'can now be reclaimed to your wallet.'
         : `become reclaimable to your wallet from ${formatDate(subscription.reclaimable_from)}.`}
@@ -74,12 +76,21 @@ function SubscriptionRow({ subscription, result, onCancelled }) {
           >
             {subscription.campaign_title}
           </Link>
-          <div style={{ fontSize: '0.85rem', color: 'var(--color-text-secondary)', marginTop: '0.25rem' }}>
+          <div
+            style={{
+              fontSize: '0.85rem',
+              color: 'var(--color-text-secondary)',
+              marginTop: '0.25rem',
+            }}
+          >
             {subscription.amount_per_period} {subscription.asset} ·{' '}
-            {PERIOD_LABELS[subscription.period_months] || `Every ${subscription.period_months} months`} ·{' '}
-            {subscription.periods_claimed}/{subscription.total_periods} paid
+            {PERIOD_LABELS[subscription.period_months] ||
+              `Every ${subscription.period_months} months`}{' '}
+            · {subscription.periods_claimed}/{subscription.total_periods} paid
           </div>
-          <div style={{ fontSize: '0.85rem', color: 'var(--color-text-hint)', marginTop: '0.2rem' }}>
+          <div
+            style={{ fontSize: '0.85rem', color: 'var(--color-text-hint)', marginTop: '0.2rem' }}
+          >
             Next payment: {formatDate(subscription.next_payment_date)}
           </div>
         </div>
@@ -126,6 +137,7 @@ function SubscriptionRow({ subscription, result, onCancelled }) {
   );
 }
 
+// @ts-ignore
 export default function SubscriptionsPanel() {
   const [subscriptions, setSubscriptions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -133,15 +145,18 @@ export default function SubscriptionsPanel() {
   // Cancellation summaries live here so they survive the refresh that follows a cancel.
   const [cancellations, setCancellations] = useState({});
 
-  const load = useCallback(
-    () =>
-      api
+  const load = useCallback(() => {
+      setError('');
+      return api
         .getMySubscriptions()
-        .then((data) => setSubscriptions(data.subscriptions || []))
+        .then((data) => {
+          if (data && data.subscriptions) {
+            setSubscriptions(data.subscriptions);
+          }
+        })
         .catch((err) => setError(err.message || 'Could not load subscriptions'))
-        .finally(() => setLoading(false)),
-    []
-  );
+        .finally(() => setLoading(false));
+  }, []);
 
   useEffect(() => {
     load();
@@ -153,7 +168,7 @@ export default function SubscriptionsPanel() {
   }
 
   if (loading) return <p style={{ color: 'var(--color-text-hint)' }}>Loading subscriptions…</p>;
-  if (error) return <p className="alert alert--error">{error}</p>;
+  if (error && !subscriptions.length) return <p className="alert alert--error">{error}</p>;
   if (!subscriptions.length) {
     return (
       <p className="alert alert--info">
@@ -164,6 +179,27 @@ export default function SubscriptionsPanel() {
 
   return (
     <div style={{ display: 'grid', gap: '0.75rem' }}>
+      {error && (
+        <div
+          className="alert alert--error"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '1rem',
+          }}
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={load}
+            style={{ fontSize: '0.82rem', padding: '0.3rem 0.8rem' }}
+          >
+            Retry refresh
+          </button>
+        </div>
+      )}
       {subscriptions.map((subscription) => (
         <SubscriptionRow
           key={subscription.id}
