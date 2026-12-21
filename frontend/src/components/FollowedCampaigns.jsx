@@ -24,7 +24,9 @@ export default function FollowedCampaigns() {
 
   async function togglePreference(campaignId, key, value) {
     setCampaigns((prev) =>
-      prev.map((campaign) => (campaign.id === campaignId ? { ...campaign, [key]: value } : campaign))
+      prev.map((campaign) =>
+        campaign.id === campaignId ? { ...campaign, [key]: value } : campaign
+      )
     );
     try {
       await api.updateCampaignFollow(campaignId, { [key]: value });
@@ -39,12 +41,23 @@ export default function FollowedCampaigns() {
   }
 
   async function unfollow(campaignId) {
-    const previous = campaigns;
-    setCampaigns((prev) => prev.filter((campaign) => campaign.id !== campaignId));
+    let removed = null;
+    let removedIndex = -1;
+    setCampaigns((prev) => {
+      removedIndex = prev.findIndex((campaign) => campaign.id === campaignId);
+      removed = removedIndex >= 0 ? prev[removedIndex] : null;
+      return prev.filter((campaign) => campaign.id !== campaignId);
+    });
     try {
       await api.unfollowCampaign(campaignId);
     } catch (err) {
-      setCampaigns(previous);
+      setCampaigns((prev) => {
+        if (!removed || prev.some((campaign) => campaign.id === campaignId)) return prev;
+        const next = [...prev];
+        const insertAt = Math.min(Math.max(removedIndex, 0), next.length);
+        next.splice(insertAt, 0, removed);
+        return next;
+      });
       setError(err.message || 'Could not unfollow campaign');
     }
   }
@@ -136,7 +149,12 @@ export default function FollowedCampaigns() {
                 {FOLLOW_PREFERENCES.map((preference) => (
                   <label
                     key={preference.key}
-                    style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', cursor: 'pointer' }}
+                    style={{
+                      display: 'flex',
+                      gap: '0.35rem',
+                      alignItems: 'center',
+                      cursor: 'pointer',
+                    }}
                   >
                     <input
                       type="checkbox"

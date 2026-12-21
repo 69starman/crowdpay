@@ -54,9 +54,20 @@ export default function CreatorOnboardingChecklist({ user, campaigns = [], stats
         </button>
       </div>
 
-      <div className="creator-checklist__progress" aria-label={`${progress.percent}% complete`}>
-        <div className="progress-bar" role="progressbar" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}>
-          <div className="progress-bar-fill" style={{ width: `${progress.percent}%`, background: 'var(--color-accent)' }} />
+      <div className="creator-checklist__progress">
+        <div
+          className="progress-bar"
+          role="progressbar"
+          aria-label="Creator setup checklist progress"
+          aria-valuenow={progress.percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuetext={`${progress.doneCount} of ${progress.total} steps complete`}
+        >
+          <div
+            className="progress-bar-fill"
+            style={{ width: `${progress.percent}%`, background: 'var(--color-accent)' }}
+          />
         </div>
         <span className="creator-checklist__percent">
           {progress.doneCount}/{progress.total} · {progress.percent}%
@@ -76,12 +87,12 @@ export default function CreatorOnboardingChecklist({ user, campaigns = [], stats
                 {item.label}
               </Link>
             )}
+            <span className="sr-only">{item.done ? 'Completed' : 'Incomplete'}</span>
           </li>
         ))}
       </ul>
       <p className="creator-checklist__hint">
-        You can reopen this checklist anytime from{' '}
-        <Link to="/profile">account settings</Link>.
+        You can reopen this checklist anytime from <Link to="/profile">account settings</Link>.
       </p>
     </section>
   );
