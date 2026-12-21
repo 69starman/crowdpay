@@ -643,31 +643,6 @@ export default function Campaign() {
   }, []);
 
   useEffect(() => {
-    if (!campaign) return;
-    const baseUrl = import.meta.env.VITE_API_URL || window.location.origin;
-    const ogImageUrl = campaign.og_image_url || `${baseUrl}/api/campaigns/${campaign.id}/og-image.png`;
-    const setMeta = (property, content) => {
-      let el = document.querySelector(`meta[property="${property}"]`);
-      if (!el) {
-        el = document.createElement('meta');
-        el.setAttribute('property', property);
-        document.head.appendChild(el);
-      }
-      el.setAttribute('content', content);
-    };
-    setMeta('og:title', campaign.title);
-    setMeta('og:description', (campaign.description || '').slice(0, 160));
-    setMeta('og:image', ogImageUrl);
-    setMeta('og:url', campaign.share_url || window.location.href);
-    setMeta('og:type', 'website');
-    return () => {
-      ['og:title', 'og:description', 'og:image', 'og:url', 'og:type'].forEach((p) => {
-        document.querySelector(`meta[property="${p}"]`)?.remove();
-      });
-    };
-  }, [campaign]);
-
-  useEffect(() => {
     setLoadError('');
     const campaignOpts = {
       locale: currentLocale,
@@ -1275,12 +1250,22 @@ export default function Campaign() {
     if (!campaign) return;
     const tTitle = translation?.title || campaign.title;
     const tDesc = translation?.description || campaign.description || '';
-    document.title = `${tTitle} | CrowdPay`;
+    const previousTitle = document.title;
+    const previousMeta = new Map();
+
+    const getMeta = (name, property = false) =>
+      document.querySelector(property ? `meta[property="${name}"]` : `meta[name="${name}"]`);
+
+    const rememberMeta = (name, property = false) => {
+      const key = `${property ? 'property' : 'name'}:${name}`;
+      if (previousMeta.has(key)) return;
+      const el = getMeta(name, property);
+      previousMeta.set(key, el ? { el, content: el.getAttribute('content') } : null);
+    };
 
     const updateMeta = (name, content, property = false) => {
-      let el = document.querySelector(
-        property ? `meta[property="${name}"]` : `meta[name="${name}"]`
-      );
+      rememberMeta(name, property);
+      let el = getMeta(name, property);
       if (!el) {
         el = document.createElement('meta');
         if (property) el.setAttribute('property', name);
@@ -1290,17 +1275,43 @@ export default function Campaign() {
       el.setAttribute('content', content);
     };
 
+    const baseUrl = import.meta.env.VITE_API_URL || window.location.origin;
+    const ogImageUrl = campaign.cover_image_url
+      || campaign.og_image_url
+      || `${baseUrl}/api/campaigns/${campaign.id}/og-image.png`;
+
+    document.title = `${tTitle} | CrowdPay`;
+
     updateMeta('description', tDesc);
     updateMeta('og:title', tTitle, true);
-    updateMeta('og:description', tDesc, true);
-    updateMeta('og:url', window.location.href, true);
-    if (campaign.cover_image_url) {
-      updateMeta('og:image', campaign.cover_image_url, true);
-      updateMeta('twitter:image', campaign.cover_image_url);
-    }
+    updateMeta('og:description', tDesc.slice(0, 160), true);
+    updateMeta('og:url', campaign.share_url || window.location.href, true);
+    updateMeta('og:image', ogImageUrl, true);
+    updateMeta('og:type', 'website', true);
     updateMeta('twitter:card', 'summary_large_image');
     updateMeta('twitter:title', tTitle);
     updateMeta('twitter:description', tDesc);
+    if (ogImageUrl) updateMeta('twitter:image', ogImageUrl);
+
+    return () => {
+      document.title = previousTitle;
+      previousMeta.forEach((previous, key) => {
+        const separator = key.indexOf(':');
+        const kind = key.slice(0, separator);
+        const name = key.slice(separator + 1);
+        const property = kind === 'property';
+        const el = getMeta(name, property);
+        if (previous) {
+          if (el) el.setAttribute('content', previous.content);
+          else {
+            previous.el.setAttribute('content', previous.content);
+            document.head.appendChild(previous.el);
+          }
+        } else {
+          el?.remove();
+        }
+      });
+    };
   }, [campaign, translation]);
 
   if (loadError && !campaign) {
