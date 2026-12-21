@@ -94,22 +94,26 @@ export default function Login() {
 
   return (
     <main className="container" style={styles.container}>
-      <h1 style={styles.heading}>
-        {t('login.title')}
-      </h1>
-      <form
-        noValidate
-        onSubmit={handleSubmit}
-        style={styles.form}
-      >
+      <h1 style={styles.heading}>{t('login.title')}</h1>
+      <form noValidate onSubmit={handleSubmit} style={styles.form}>
         {step === 1 ? (
           <>
+            <label htmlFor="login-email" className="sr-only">
+              {t('login.email')}
+            </label>
             <input
+              id="login-email"
+              name="email"
               type="email"
               placeholder={t('login.email')}
               value={form.email}
               onChange={set('email')}
               required
+              autoComplete="email"
+              inputMode="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
             />
             <div style={styles.passwordWrapper}>
               <input
@@ -143,21 +147,15 @@ export default function Login() {
           />
         )}
         {error && (
-          <p style={styles.error}>{error}</p>
+          <p style={styles.error} role="alert" aria-live="assertive">
+            {error}
+          </p>
         )}
-        <button
-          type="submit"
-          className="btn-primary"
-          disabled={loading}
-          style={styles.submitBtn}
-        >
+        <button type="submit" className="btn-primary" disabled={loading} style={styles.submitBtn}>
           {loading ? t('login.loading') : t('login.submit')}
         </button>
         <div style={styles.center}>
-          <Link
-            to="/forgot-password"
-            style={styles.forgotLink}
-          >
+          <Link to="/forgot-password" style={styles.forgotLink}>
             {t('login.forgotPassword')}
           </Link>
         </div>
