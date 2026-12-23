@@ -335,8 +335,8 @@ export default function CreateCampaign() {
   }, []);
 
   function setCoverImage(file) {
+    const requestId = ++coverReadGeneration.current;
     if (!file) {
-      coverReadGeneration.current += 1;
       setCoverImageFile(null);
       setCoverImagePreview('');
       setCoverImageError('');
@@ -354,7 +354,6 @@ export default function CreateCampaign() {
       setCoverImageError('Cover image must be smaller than 5MB.');
       return;
     }
-    const requestId = ++coverReadGeneration.current;
     setCoverImageFile(file);
     setCoverImageError('');
     const reader = new FileReader();
